@@ -1,55 +1,87 @@
 -- LocalScript trong StarterPlayerScripts
-
 local Players = game:GetService("Players")
 local player = Players.LocalPlayer
 
--- Biến lưu size vú
 local boobScale = 1.0
 
--- Tạo vú
+-- Lấy texture/mesh của áo nếu có
+local function getChestMesh(char)
+    for _, acc in pairs(char:GetChildren()) do
+        if acc:IsA("Accessory") and acc.Name:lower():find("shirt") or acc.Name:lower():find("top") then
+            local handle = acc:FindFirstChild("Handle")
+            if handle and handle:FindFirstChildOfClass("SpecialMesh") then
+                return handle:FindFirstChildOfClass("SpecialMesh")
+            end
+        end
+    end
+    return nil
+end
+
 local function createBoobs(char)
-    -- Xoá vú cũ nếu có
+    -- Xoá vú cũ
     if char:FindFirstChild("BoobL") then char.BoobL:Destroy() end
     if char:FindFirstChild("BoobR") then char.BoobR:Destroy() end
 
     local torso = char:FindFirstChild("UpperTorso") or char:FindFirstChild("Torso")
     if not torso then return end
 
+    local chestMesh = getChestMesh(char)
+
     local function makeBoob(name, offset)
         local boob = Instance.new("Part")
         boob.Name = name
-        boob.Shape = Enum.PartType.Ball
         boob.Size = Vector3.new(1,1,1) * boobScale
-        boob.Material = Enum.Material.SmoothPlastic
-        boob.Color = Color3.fromRGB(255,200,200)
         boob.Anchored = false
         boob.CanCollide = false
         boob.Massless = true
         boob.Parent = char
 
-        local weld = Instance.new("WeldConstraint")
-        weld.Part0 = torso
-        weld.Part1 = boob
-        weld.Parent = boob
+        -- Gắn mesh giống áo nếu có
+        if chestMesh then
+            local mesh = chestMesh:Clone()
+            mesh.Parent = boob
+        else
+            local mesh = Instance.new("SpecialMesh")
+            mesh.MeshType = Enum.MeshType.Sphere
+            mesh.Parent = boob
+        end
 
-        boob.CFrame = torso.CFrame * CFrame.new(offset)
+        -- Attachment + AlignPosition
+        local attach0 = Instance.new("Attachment", torso)
+        attach0.Position = offset
+
+        local attach1 = Instance.new("Attachment", boob)
+        attach1.Position = Vector3.new(0,0,0)
+
+        local weld = Instance.new("AlignPosition")
+        weld.Attachment0 = attach1
+        weld.Attachment1 = attach0
+        weld.RigidityEnabled = true
+        weld.ReactionForceEnabled = false
+        weld.MaxForce = 1e5
+        weld.MaxVelocity = math.huge
+        weld.Responsiveness = 50
+        weld.Parent = boob
     end
 
     makeBoob("BoobL", Vector3.new(-0.5,0.5,-0.6))
     makeBoob("BoobR", Vector3.new(0.5,0.5,-0.6))
 end
 
--- Cập nhật size vú
 local function updateBoobSize(char)
-    if char:FindFirstChild("BoobL") then
-        char.BoobL.Size = Vector3.new(1,1,1) * boobScale
-    end
-    if char:FindFirstChild("BoobR") then
-        char.BoobR.Size = Vector3.new(1,1,1) * boobScale
+    for _, name in pairs({"BoobL","BoobR"}) do
+        local boob = char:FindFirstChild(name)
+        if boob then
+            boob.Size = Vector3.new(1,1,1) * boobScale
+            -- Nếu mesh là sphere, giữ màu da đầu
+            if boob:FindFirstChildOfClass("SpecialMesh") and boob:FindFirstChildOfClass("SpecialMesh").MeshType == Enum.MeshType.Sphere then
+                boob.Color = char.Head.Color
+            end
+        end
     end
 end
 
--- GUI để chỉnh size
+-- GUI
 local function createGUI()
     local gui = Instance.new("ScreenGui", player:WaitForChild("PlayerGui"))
     gui.Name = "BoobGUI"
@@ -86,12 +118,11 @@ local function createGUI()
     end)
 end
 
--- Khi nhân vật spawn
+
 local function onCharacterAdded(char)
     char:WaitForChild("Humanoid")
     createBoobs(char)
 
-    -- Khi mặc skin mới
     char:WaitForChild("Humanoid").CharacterAppearanceLoaded:Connect(function()
         createBoobs(char)
         updateBoobSize(char)
@@ -99,10 +130,5 @@ local function onCharacterAdded(char)
 end
 
 player.CharacterAdded:Connect(onCharacterAdded)
-
-if player.Character then
-    onCharacterAdded(player.Character)
-end
-
--- Tạo GUI menu
+if player.Character then onCharacterAdded(player.Character) end
 createGUI()
